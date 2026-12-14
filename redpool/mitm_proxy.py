@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Asama Inc.
 
-import asyncio
 import contextvars
 import json
 import logging
@@ -19,6 +18,7 @@ from redpool.config import cfg
 from redpool.proxy import RedfishProxy
 from redpool.queue_logging import AsyncAppendWriter, install_queue_logging
 from redpool.responses import encode_body, header_safe, redfish_error_body
+from redpool.scheduler import TargetRequestScheduler
 
 RESPONSE_LOG_PATH = os.environ.get("REDPOOL_RESPONSE_LOG", "")
 # When set, use this as the Redfish backend for all requests (so collector can target the proxy directly).
@@ -56,6 +56,19 @@ logger = logging.getLogger("redpool.mitm_proxy")
 logger.setLevel(log_level)
 
 redfish_proxy = RedfishProxy()
+request_scheduler = TargetRequestScheduler()
+
+
+def _scheduler_base_url(endpoint: str) -> str:
+    """Return effective ``base_url`` with any embedded userinfo removed."""
+    base_url = endpoint.rstrip("/")
+    parsed = urlparse(base_url)
+    if parsed.username is None and parsed.password is None:
+        return base_url
+    host_port = parsed.netloc.rsplit("@", 1)[-1]
+    return f"{parsed.scheme}://{host_port}{parsed.path}".rstrip("/")
+
+
 target_policy = TargetPolicy(
     allowed_targets=cfg.allowed_targets,
     require_redfish_path=cfg.require_redfish_path,
@@ -121,8 +134,10 @@ async def request(flow: http.HTTPFlow) -> None:
     """Intercepts the request and normalizes it using RedfishProxy.
 
     Upstream ``requests`` I/O runs in a worker thread so the mitmproxy asyncio
-    loop stays responsive for other flows. Per-BMC serialization is unchanged:
-    ``RedfishProxy.proxy_request`` still holds ``_bmc_io_lock`` for that BMC.
+    loop stays responsive for other flows. Requests targeting the same BMC
+    acquire asynchronous admission before consuming a worker thread, while
+    ``RedfishProxy.proxy_request`` still holds ``_bmc_io_lock`` as the
+    synchronous serialization boundary.
     """
     # An earlier addon (mitmproxy's proxyauth answers 407) may already have refused
     # this flow. Do not overwrite that response, or the refusal is lost.
@@ -188,7 +203,8 @@ async def request(flow: http.HTTPFlow) -> None:
         status_code,
         norm_status,
         upstream_headers,
-    ) = await asyncio.to_thread(
+    ) = await request_scheduler.run(
+        _scheduler_base_url(redfish_endpoint),
         redfish_proxy.proxy_request,
         path=path,
         method=method,

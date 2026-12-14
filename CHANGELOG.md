@@ -5,6 +5,7 @@ All notable changes to Redpool are recorded here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Changed
+- Admit requests asynchronously per BMC before executor dispatch so slow targets do not block unrelated BMC requests.
 - Redpool caches successful JSON GET responses as immutable text to reduce memory use and avoid encoding the same body on every cache hit.
 - An unreachable BMC now answers `502 Bad Gateway`, or `504 Gateway Timeout` when it does not respond in time, instead of `500` or `404`. The error log names the underlying exception.
 
