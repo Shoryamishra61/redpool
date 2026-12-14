@@ -119,6 +119,41 @@ class TestUnauthGofishConnect(unittest.TestCase):
         for call in client.get.call_args_list:
             self.assertNotIn("Systems", call.args[0])
 
+    def test_skip_path_service_root_with_query_ignores_metadata_401(self) -> None:
+        proxy = RedfishProxy()
+        root = {
+            "@odata.id": "/redfish/v1/",
+            "RedfishVersion": "1.6.0",
+            "Vendor": "HPE",
+            "Product": "ProLiant DL380 Gen10",
+        }
+        client = MagicMock()
+        client.base_url = "https://192.0.2.10"
+        client.get.return_value = _resp(200, root)
+
+        with (
+            patch.object(proxy, "_get_or_create_backend_client", return_value=client),
+            patch.object(
+                proxy,
+                "_extract_server_metadata",
+                side_effect=AssertionError(
+                    "skip_paths must not probe Systems metadata"
+                ),
+            ),
+        ):
+            body, meta, status, norm_status, _hdrs = proxy.proxy_request(
+                path="/redfish/v1/?$select=Vendor",
+                method="GET",
+                redfish_endpoint="https://192.0.2.10",
+                headers={},
+            )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(norm_status, "passthrough")
+        self.assertEqual(body.get("RedfishVersion"), "1.6.0")
+        self.assertIsNotNone(meta)
+        self.assertEqual(client.get.call_args.args[0], "/redfish/v1/?$select=Vendor")
+
     def test_extract_system_model_401_returns_unknown(self) -> None:
         proxy = RedfishProxy()
         client = MagicMock()

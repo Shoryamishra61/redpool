@@ -50,9 +50,35 @@ class TestMetricsHostSetting(unittest.TestCase):
             cfg = RedpoolConfig(overrides={"proxy": {"metrics_host": ""}})
             self.assertEqual(cfg.metrics_host, "127.0.0.1")
 
-    def test_repo_yaml_matches_the_built_in_default(self) -> None:
-        shipped = config._load_yaml(REPO_YAML)["proxy"]["metrics_host"]
-        self.assertEqual(shipped, config._DEFAULTS["proxy"]["metrics_host"])
+    def test_repo_yaml_values_match_the_built_in_defaults(self) -> None:
+        shipped = config._load_yaml(REPO_YAML)
+
+        def assert_matches_defaults(
+            values: dict[str, object],
+            defaults: dict[str, object],
+            path: str = "",
+        ) -> None:
+            for key, value in values.items():
+                setting = f"{path}.{key}" if path else key
+                self.assertIn(
+                    key, defaults, f"{setting} is missing from built-in defaults"
+                )
+
+                default_value = defaults[key]
+                if isinstance(value, dict):
+                    self.assertIsInstance(
+                        default_value, dict, f"{setting} should be a dictionary"
+                    )
+                    assert isinstance(default_value, dict)
+                    assert_matches_defaults(value, default_value, setting)
+                else:
+                    self.assertEqual(
+                        value,
+                        default_value,
+                        f"{setting} differs from built-in defaults",
+                    )
+
+        assert_matches_defaults(shipped, config._DEFAULTS)
 
 
 class TestStartMetricsServer(unittest.TestCase):

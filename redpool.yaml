@@ -18,7 +18,7 @@ cache:
   # How long to cache raw Redfish GET responses from BMCs.
   # Lower = fresher telemetry, higher = less BMC load.
   # Cached per credential: callers with different credentials never share entries.
-  response_ttl: 120
+  response_ttl: 60
 
   # How long to cache server metadata (vendor, model, hostname).
   # These are hardware attributes that never change.
@@ -38,7 +38,7 @@ proxy:
   metrics_host: 127.0.0.1
 
   # Port for the Prometheus /metrics endpoint.
-  metrics_port: 9201
+  metrics_port: 9101
 
   # Which BMCs a caller may ask Redpool to reach. Empty (the default) allows any host.
   # Entries are hostnames, '*' globs (*.bmc.example.net) or CIDRs (10.20.0.0/16).
@@ -71,7 +71,7 @@ proxy:
   # (merged temp config), and ``mitm_proxy.configure``.  INFO shows mitmproxy /
   # redpool INFO lines; WARNING+ lowers ``termlog_verbosity`` / ``flow_detail``.
   # DEBUG logs each request's URL and status, not its headers, so credentials stay out of the log.
-  log_level: WARNING
+  log_level: INFO
 
   # Exact paths fetched via the redpool client without normalization (passthrough).
   # Kept out of vendor normalizers so service root stays BMC-native; still uses the

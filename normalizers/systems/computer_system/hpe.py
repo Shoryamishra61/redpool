@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 from typing import Any, Dict, List, Optional
+from urllib.parse import parse_qs
 
 from redpool.redfish_client import redfish_get_json
 
@@ -273,7 +274,25 @@ def expand_system_response_hpe(
     server_metadata: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """HPE system response expander: expand PCIeDevices from Chassis, then enrich PCIeFunctions."""
+    # A slash in a $select property path does not identify a child resource.
+    path, _, query = path.partition("?")
     data = _expand_hpe_system_pcie_devices(data, path, client)
+    # The proxy projects the system before expansion. Avoid one collection
+    # lookup per device when the client did not request function data.
+    # Match the top-level property names used by redpool.proxy._apply_select
+    # for comma-separated paths and repeated $select parameters.
+    if query:
+        values = parse_qs(query).get("$select", [])
+        selected = {
+            key.split("/", 1)[0].strip()
+            for value in values
+            for key in value.split(",")
+            if key.strip()
+        }
+        if selected and selected.isdisjoint(
+            {"*", "PCIeFunctions", "PCIeFunctions@odata.count"}
+        ):
+            return data
     data = _enrich_hpe_system_pcie_functions(
         data,
         path,

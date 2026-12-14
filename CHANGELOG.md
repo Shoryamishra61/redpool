@@ -6,12 +6,15 @@ All notable changes to Redpool are recorded here. The format follows [Keep a Cha
 
 ### Changed
 - A slow or unresponsive BMC no longer delays requests to other BMCs, including cache hits. Requests waiting for a busy BMC no longer hold a worker thread.
+- HPE ComputerSystem queries selecting only PCIe devices skip a PCIe function collection request per device.
 - Redpool caches successful JSON GET responses as immutable text to reduce memory use and avoid encoding the same body on every cache hit.
 - An unreachable BMC now answers `502 Bad Gateway`, or `504 Gateway Timeout` when it does not respond in time, instead of `500` or `404`. The error log names the underlying exception.
 
 ### Fixed
+- A service-root GET with a query string (for example `?$select=Vendor`) now stays on the unauthenticated passthrough path instead of triggering Systems metadata discovery.
 - Cacheable GET requests now return the upstream `ETag` on both cache misses and hits, so clients can use it in `If-Match` writes.
 - `get_normalizer_for_path` no longer caches `RESOURCE` in `objecttype_cache` when a BMC probe returns an HTTP error (`4xx`/`5xx`) or non-JSON body. Previously, a transient failure or `401` poisoned the path classification across all callers for `cache.objecttype_ttl` (24 hours).
+- Aligned the shipped `redpool.yaml` cache TTL, metrics port, and log level with the built-in defaults (60 seconds, 9101, and INFO). Added a regression test to ensure explicitly configured YAML values stay in sync with `_DEFAULTS`.
 - A Redfish action now clears the cached reads of the resource it acts on. Posting `ComputerSystem.Reset` used to leave the system's old `PowerState` in the response cache for up to `cache.response_ttl`, and `LogService.ClearLog` left the old log `Entries`. An action posted to `<resource>/Actions/...` now drops `<resource>` and everything under it, for every credential scope.
 - A GET served through a vendor request rewrite (HPE `Systems/{id}/Storage` and `Systems/{id}/PCIeDevices`, HPE and Lenovo `NetworkAdapters/{id}/Ports`, Dell ports and storage controllers) now matches its rule when the URL has a query string, honors `$select`, passes through upstream headers such as `ETag` and `Retry-After`, and logs and counts a normalizer failure in `redpool_normalization_errors_total` instead of hiding it. Before, `Systems/1/Storage?$select=Members` on HPE skipped the SmartStorage rewrite and returned no controllers. The query is no longer sent to the BMC on the rewritten path.
 - Power supply normalization now keeps a zero-watt `LastPowerOutputWatts` reading instead of reporting it as missing.

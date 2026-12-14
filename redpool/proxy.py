@@ -1362,7 +1362,10 @@ class RedfishProxy:
 
             # Service root (skip_paths): public, no auth. Do not probe Systems /
             # metadata before returning — that 401 must not fail this GET.
-            if method.upper() == "GET" and path in cfg.skip_paths:
+            service_path = path.split("?", 1)[0].rstrip("/")
+            if method.upper() == "GET" and service_path in {
+                configured_path.rstrip("/") for configured_path in cfg.skip_paths
+            }:
                 if backend_client is not None:
                     client = backend_client
                 else:
